@@ -4,7 +4,7 @@ NMRemove is a desktop app for Windows, Linux and macOS that finds and removes de
 
 ## Download
 
-On GitHub, open **Actions → Build NMRemove**, select a successful run and download the artifact for your operating system and processor (x64 or ARM64). Extract the archive on Linux or macOS.
+Download the package for your operating system and processor (x64 or ARM64) from the [latest release](https://github.com/mraliscoder/NMRemove/releases/latest). Extract the archive on Linux or macOS.
 
 ## Usage
 

@@ -1,6 +1,10 @@
 name: Build NMRemove
 
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -94,3 +98,50 @@ jobs:
           path: ${{ env.PACKAGE }}
           archive: false
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: desktop
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download packaged builds
+        uses: actions/download-artifact@v8
+        with:
+          pattern: NMRemove-*
+          path: dist
+          merge-multiple: true
+          skip-decompress: true
+
+      - name: Publish all six packages under the short commit SHA
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_SHA:0:7}"
+          files=(
+            dist/NMRemove-windows-{x64,arm64}.exe
+            dist/NMRemove-linux-{x64,arm64}.tar.gz
+            dist/NMRemove-macos-{x64,arm64}.zip
+          )
+          for file in "${files[@]}"; do
+            [[ -s "$file" ]] || { echo "::error::Missing or empty package: $file"; exit 1; }
+          done
+
+          # A rerun can reuse a release, but a short SHA can also collide.
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag already points to a different commit"
+            exit 1
+          fi
+          if [[ -n "$existing" ]] && gh release view "$tag" >/dev/null; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" \
+            --notes "NMRemove build for $GITHUB_SHA" "${files[@]}"
