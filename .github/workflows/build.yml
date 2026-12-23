@@ -1,0 +1,96 @@
+name: Build NMRemove
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Build and test ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            package: NMRemove-windows-x64.exe
+          - runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            package: NMRemove-windows-arm64.exe
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            package: NMRemove-linux-x64.tar.gz
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            package: NMRemove-linux-arm64.tar.gz
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            package: NMRemove-macos-x64.zip
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+            package: NMRemove-macos-arm64.zip
+    env:
+      RUSTUP_TOOLCHAIN: stable-${{ matrix.target }}
+      PACKAGE: ${{ github.event_name == 'pull_request' && endsWith(matrix.package, '.exe') && format('unsigned-{0}', matrix.package) || matrix.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+
+      - name: Install native Rust toolchain
+        run: rustup toolchain install stable-${{ matrix.target }} --profile minimal --no-self-update
+      - name: Run tests
+        run: cargo test --release --locked
+      - name: Build release executable
+        run: cargo build --release --locked
+
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        run: Copy-Item -LiteralPath target/release/nmremove.exe -Destination $env:PACKAGE
+
+      - name: Sign Windows executable
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        uses: sculkdev/sign-with-signserver@4449275e99d53cd352565c3ae586bd4b6f20b7db # v1.0.0
+        with:
+          url: ${{ secrets.SIGNSERVER_URL }}
+          sub: ${{ secrets.SIGNSERVER_SUB }}
+          secret: ${{ secrets.SIGNSERVER_SECRET }}
+          path: ${{ env.PACKAGE }}
+          in-place: true
+          require-timestamp: true
+          fail-on-warning: true
+
+      - name: Verify Windows signature
+        if: runner.os == 'Windows' && github.event_name != 'pull_request'
+        run: |
+          $signature = Get-AuthenticodeSignature -LiteralPath $env:PACKAGE
+          if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) {
+            throw "Expected a valid, timestamped Authenticode signature on $env:PACKAGE. $($signature.StatusMessage)"
+          }
+
+      - name: Package Linux executable
+        if: runner.os == 'Linux'
+        run: |
+          test -x target/release/nmremove
+          tar -czf "$PACKAGE" -C target/release nmremove
+      - name: Package macOS application
+        if: runner.os == 'macOS'
+        run: |
+          sh scripts/bundle-macos.sh
+          codesign --verify --strict target/release/NMRemove.app
+          ditto -c -k --keepParent target/release/NMRemove.app "$PACKAGE"
+
+      - name: Upload ${{ env.PACKAGE }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ env.PACKAGE }}
+          archive: false
+          if-no-files-found: error
