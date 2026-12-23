@@ -86,7 +86,10 @@ pub struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            input: String::new(),
+            input: std::env::current_dir()
+                .ok()
+                .and_then(|path| path.into_os_string().into_string().ok())
+                .unwrap_or_default(),
             targets: TARGETS.iter().map(|t| t.2).collect(),
             rows: vec![],
             message: String::new(),

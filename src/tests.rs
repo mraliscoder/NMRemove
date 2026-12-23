@@ -29,6 +29,16 @@ fn collect(dir: &Path) -> Vec<scan::Candidate> {
 }
 
 #[test]
+fn defaults_to_current_directory_without_starting_a_scan() {
+    let app = crate::gui::App::default();
+    assert_eq!(
+        Path::new(&app.state.input),
+        std::env::current_dir().unwrap()
+    );
+    assert!(!app.state.busy());
+}
+
+#[test]
 fn counts_each_tree_once_and_never_selects_root() {
     let tmp = tempdir().unwrap();
     let dir = tmp.path().join("node_modules");

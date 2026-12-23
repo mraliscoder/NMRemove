@@ -137,6 +137,14 @@ impl App {
     }
 }
 
+fn browse(input: &str) -> Option<std::path::PathBuf> {
+    let mut dialog = rfd::FileDialog::new().set_title("Choose a directory to scan");
+    if std::path::Path::new(input).is_dir() {
+        dialog = dialog.set_directory(input);
+    }
+    dialog.pick_folder()
+}
+
 fn controls(ui: &mut Ui, s: &mut State) {
     ui.horizontal(|ui| {
         let width = ui.available_width() - 238.;
@@ -154,9 +162,7 @@ fn controls(ui: &mut Ui, s: &mut State) {
         }
         let enter = input.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
         if action(ui, "Browse…", 100., WHITE, !s.busy()).clicked()
-            && let Some(path) = rfd::FileDialog::new()
-                .set_title("Choose a directory to scan")
-                .pick_folder()
+            && let Some(path) = browse(&s.input)
         {
             s.clear();
             if let Some(text) = path.to_str() {
@@ -349,10 +355,15 @@ fn results(ui: &mut Ui, s: &mut State) {
                         "No matches found",
                         "Try a different folder or change the scan targets.",
                     )
-                } else {
+                } else if s.input.trim().is_empty() {
                     (
                         "Choose a directory to scan",
                         "Find dependencies and caches like node_modules and .venv.",
+                    )
+                } else {
+                    (
+                        "Ready to scan",
+                        "Click Scan to search the selected directory.",
                     )
                 };
                 ui.label(RichText::new(title).size(19.).strong());

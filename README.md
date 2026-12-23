@@ -8,7 +8,7 @@ Download the package for your operating system and processor (x64 or ARM64) from
 
 ## Usage
 
-1. Enter a directory or click **Browse**.
+1. Use the current working directory, enter a different path, or click **Browse**.
 2. Choose which directory names to look for under **Scan targets**, then click **Scan**.
 3. Select one or more results and click **Remove**.
 4. Review the paths and click **Remove permanently**.
